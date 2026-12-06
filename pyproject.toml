@@ -1,0 +1,22 @@
+[project]
+name = "ttml-downloader"
+version = "1.0.0"
+description = "Download TTML lyrics from AMLL database and Apple Music (Binimum)"
+requires-python = ">=3.10"
+dependencies = [
+  "mutagen>=1.47",
+  "requests>=2.31",
+  "rich>=13.0",
+]
+
+[project.scripts]
+ttml-downloader = "ttml_downloader.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
