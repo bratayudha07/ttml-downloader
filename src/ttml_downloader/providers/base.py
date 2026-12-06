@@ -13,6 +13,7 @@ class Candidate:
     artist_name: str = ""
     album_name: str = ""
     duration: int = 0
+    isrc: str = ""
     timing_type: str = ""  # word / syllable / line / unknown
     content_url: str = ""
     extra: dict = field(default_factory=dict)

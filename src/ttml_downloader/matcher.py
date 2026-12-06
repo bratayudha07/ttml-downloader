@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 from .metadata import TrackInfo, normalize
 from .providers.base import Candidate
@@ -36,6 +36,15 @@ def score_candidate(track: TrackInfo, cand: Candidate) -> int:
     a_cand = normalize(cand.artist_name)
     al_track = normalize(track.album)
     al_cand = normalize(cand.album_name)
+    isrc_track = (track.isrc or "").strip().upper()
+    isrc_cand = (cand.isrc or "").strip().upper()
+
+    # ISRC is the strongest identity a recording can have. A different ISRC
+    # means a different recording (a remix, live version, etc.).
+    if isrc_track and isrc_cand:
+        if isrc_track != isrc_cand:
+            return 0
+        score += 60
 
     # Title (max 50)
     if t_track and t_cand:
@@ -76,13 +85,13 @@ def score_candidate(track: TrackInfo, cand: Candidate) -> int:
             if ov >= 0.5:
                 score += int(ov * 10)
 
-    # Duration (max 10) tolerance 3s (or 1%)
+    # Duration (max 10) tolerance 3s or 4% up to 10s
     if track.duration > 0 and cand.duration > 0:
         diff = abs(track.duration - cand.duration)
-        tol = max(3.0, track.duration * 0.02)
+        tol = max(3.0, min(10.0, track.duration * 0.04))
         if diff <= tol:
             score += 10
-        elif diff <= tol * 3:
+        elif diff <= tol * 2:
             score += 4
         else:
             score -= 5
@@ -120,5 +129,12 @@ def choose_best(
         t2 = normalize(best_cand.track_name)
         if t1 != t2 and t1 not in t2 and t2 not in t1 and _token_overlap(t1, t2) < 0.6:
             return MatchDecision(score=best_score, reason="bad_title")
+
+    # Artist must match reasonably, allowing collaborations ("A, B" vs "A").
+    if normalize(track.artist) and normalize(best_cand.artist_name):
+        a1 = normalize(track.artist)
+        a2 = normalize(best_cand.artist_name)
+        if a1 != a2 and a1 not in a2 and a2 not in a1 and _token_overlap(a1, a2) < 0.4:
+            return MatchDecision(score=best_score, reason="bad_artist")
 
     return MatchDecision(candidate=best_cand, score=best_score, reason="match")

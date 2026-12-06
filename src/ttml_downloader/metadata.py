@@ -17,6 +17,7 @@ class TrackInfo:
     album: str = ""
     album_artist: str = ""
     duration: float = 0.0
+    isrc: str = ""
 
     @property
     def stem(self) -> str:
@@ -71,10 +72,13 @@ def read_metadata(path: Path) -> TrackInfo:
         audio = mutagen.File(str(path), easy=True)
         if audio is not None:
             info.duration = float(getattr(audio.info, "length", 0.0) or 0.0)
-            info.title = _get_tag(audio, "title")
-            info.artist = _get_tag(audio, "artist")
-            info.album = _get_tag(audio, "album")
-            info.album_artist = _get_tag(audio, "albumartist", "album artist")
+            info.title = _get_tag(audio, "title", "tit2", "©nam")
+            info.artist = _get_tag(audio, "artist", "tpe1", "©art")
+            info.album = _get_tag(audio, "album", "talb", "©alb")
+            info.album_artist = _get_tag(
+                audio, "albumartist", "album artist", "tpe2", "aart"
+            )
+            info.isrc = _get_tag(audio, "isrc", "tsrc")
     except Exception:
         audio = None
 

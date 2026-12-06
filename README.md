@@ -1,83 +1,150 @@
 # TTML Lyrics Downloader
 
-Mengunduh file lirik berformat TTML untuk seluruh koleksi musik lokal dari dua sumber:
-1. Apple Music Lyrics melalui Binimum API
-2. AMLL TTML Database
+Mengunduh lirik **word-by-word** berformat TTML untuk koleksi musik lokal, lalu
+menyimpannya sebagai `<nama-lagu>.ttml` di sebelah file audio. Format sidecar ini
+langsung dibaca oleh [Sonora](https://sonorahq.org) dan player yang mendukung
+TTML word-level.
+
+Sumber lirik: **[lrc.red](https://lrc.red)** (dulu Binimum), katalog lirik gaya
+Apple Music. Hanya lirik **word-level** yang diunduh. Lirik line-level tidak
+ditulis karena biasanya sudah tertanam di tag file musik dan sidecar line-level
+justru bisa menimpa lirik yang lebih baik.
 
 ## Persyaratan
+
 - Python 3.10+
-- Koneksi internet untuk pencarian/pengunduhan lirik
+- Koneksi internet
+- `uv` untuk install/build (disarankan)
 
-## Instalasi
+## Instalasi global dengan uv
+
+Dari source:
+
 ```bash
+git clone https://github.com/bratayudha07/ttml-downloader.git
 cd ttml-downloader
-python -m pip install -r requirements.txt 2>/dev/null || python -m pip install mutagen requests rich
+uv tool install .
 ```
-Atau gunakan pyproject:
+
+Atau build dulu, lalu install wheel-nya:
+
 ```bash
-pip install .
+uv build
+uv tool install dist/ttml_downloader-1.1.0-py3-none-any.whl
 ```
 
-## Menjalankan
+Setelah itu command `ttml-downloader` bisa dipanggil dari mana saja:
+
 ```bash
-python lyrics_downloader.py ~/Music
-python lyrics_downloader.py ~/Music --dry-run
-python lyrics_downloader.py ~/Music --provider amll
-python lyrics_downloader.py ~/Music --provider binimum
-python lyrics_downloader.py ~/Music --provider amll,binimum
-python lyrics_downloader.py ~/Music --force
-python lyrics_downloader.py ~/Music --workers 2
+ttml-downloader --help
+ttml-downloader ~/Music
 ```
 
-## Cara kerja
-- Scanner menelusuri folder musik secara rekursif untuk format yang didukung (FLAC, MP3, M4A/AAC, OGG, OPUS, WAV).
-- Metadata dibaca menggunakan mutagen (TITLE, ARTIST, ALBUM, ALBUMARTIST, DURATION).
-- Jika metadata kosong, nama file digunakan sebagai fallback.
-- Pencarian menggunakan matching score berdasarkan judul, artis, album, dan durasi.
-- Hasil ambigu tidak diunduh otomatis.
-- Strategi provider default: AMLL -> Binimum (bisa diubah dengan --provider).
-- Jika kedua menghasilkan lirik valid, kualitas timing (word/syllable) diprioritaskan.
+Tanpa install permanen:
 
-## Catatan API
-- Binimum merupakan perantara, bukan API resmi publik Apple Music.
-- AMLL diakses melalui indeks repository `amll-dev/amll-ttml-db` yang diunduh dan dicache di `~/.cache/ttml-downloader`.
-- Jangan menyalahgunakan atau melewati pembatasan akses.
-
-## Output contoh
+```bash
+uvx --from . ttml-downloader ~/Music
 ```
-TTML Lyrics Downloader
 
-Scanning music directory...
-Found: 250 tracks
+Update setelah mengubah kode:
 
-[1/250] Zankyou Sanka
-      AMLL: Not found
-      Binimum: Match found
-      Downloaded: Zankyou Sanka.ttml
+```bash
+uv tool install --force .
+```
+
+## Penggunaan
+
+```bash
+ttml-downloader ~/Music
+ttml-downloader ~/Music --dry-run
+ttml-downloader ~/Music --force
+ttml-downloader ~/Music --workers 1
+```
+
+Contoh:
+
+```bash
+ttml-downloader ~/Music --dry-run
+```
+
+Output:
+
+```text
+TTML Lyrics Downloader (lrc.red, word-level)
+
+Scanning music directory: /home/user/Music
+Found: 120 tracks
+
+[1/120] Uptown Funk
+      lrc.red: Word-level match (score 93)
+      Downloaded: Uptown Funk.ttml
 ...
 ```
 
-## Argumen CLI
-- `music_dir` : folder musik root
-- `--dry-run` : simulasi tanpa mengunduh
-- `--force` : timpa .ttml yang sudah ada
-- `--provider` : daftar provider (amll, binimum)
-- `--workers` : jumlah worker paralel
-- `--min-score` : skor minimum kecocokan (default 70)
-- `--min-gap` : ambang ambigu (default 5)
-- `--timeout` : timeout HTTP detik
-- `--retries` : jumlah retry
-- `--cache-dir` : direktori cache
+## Cara kerja
 
-## Catatan keamanan
-- File musik asli tidak pernah diubah.
-- File .ttml yang sudah ada tidak ditimpa kecuali --force.
-- Konten yang diunduh divalidasi sebagai TTML/XML.
+1. Scanner menelusuri folder musik (`FLAC`, `MP3`, `M4A`, `AAC`, `OGG`, `OPUS`, `WAV`).
+2. Metadata dibaca dengan `mutagen`: judul, artis, album, durasi, dan ISRC.
+3. lrc.red dicari lewat `https://lrc.red/api/v1`:
+   - ISRC lebih dulu bila tersedia.
+   - Lalu `track` + `artist` + `duration`.
+   - Jika album tidak cocok, request diulang tanpa album.
+4. Kandidat difilter hanya `timing_type` word/syllable.
+5. Kandidat diberi skor berdasarkan ISRC, judul, artis, album, dan durasi.
+6. File TTML diunduh, divalidasi XML, lalu dicek benar-benar punya
+   `<span begin="...">` per kata.
+7. File disimpan atomik sebagai `<nama-lagu>.ttml`.
 
-## Troubleshooting
-- Jika Binimum mengembalikan 307/Cloudflare, pastikan User-Agent dikirim (sudah otomatis).
-- Jika AMLL index gagal diunduh, periksa koneksi; cache lama digunakan bila tersedia.
-- Jika hasil ambigu, cek album/durasi metadata untuk meningkatkan akurasi.
+File `.ttml` yang sudah ada tidak ditimpa kecuali memakai `--force`.
+
+## Aturan pakai lrc.red
+
+lrc.red gratis, tetapi meminta setiap client:
+
+1. Mengirim User-Agent yang menyebut nama aplikasi, link, dan email kontak.
+2. Mencantumkan credit dan link balik ke [lrc.red](https://lrc.red) di mana pun
+   datanya ditampilkan.
+
+Default User-Agent projek ini:
+
+```text
+ttml-downloader/1.1.0 (+https://github.com/bratayudha07/ttml-downloader; robbihamdi@mail.uinssc.ac.id)
 ```
 
-Put requirements? Not necessary but create requirements.txt perhaps.
+Ganti kontak bila perlu tanpa mengubah kode:
+
+```bash
+export TTML_DOWNLOADER_CONTACT="https://github.com/username/repo; email@example.com"
+```
+
+Hormati rate limit. Gunakan `--workers 1` atau `--workers 2` untuk koleksi besar.
+
+## Argumen CLI
+
+| Argumen | Keterangan |
+|---|---|
+| `music_dir` | Folder musik root |
+| `--dry-run` | Simulasi tanpa menyimpan file |
+| `--force` | Timpa `.ttml` yang sudah ada |
+| `--provider` | Provider (default `lrcred`) |
+| `--workers` | Jumlah worker paralel (default 2) |
+| `--min-score` | Skor minimum kecocokan (default 70) |
+| `--min-gap` | Ambang hasil ambigu (default 5) |
+| `--timeout` | Timeout HTTP detik (default 20) |
+| `--retries` | Jumlah retry (default 3) |
+| `--version` | Tampilkan versi |
+
+## Development
+
+```bash
+uv sync
+uv run pytest
+uv build
+```
+
+## Catatan
+
+- File musik asli tidak pernah diubah.
+- Hanya TTML word-level yang ditulis.
+- Hasil unduhan divalidasi sebagai XML TTML dan wajib punya timing per kata.
+- Projek ini tidak berafiliasi dengan Apple Music atau lrc.red.

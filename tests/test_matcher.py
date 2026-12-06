@@ -25,3 +25,44 @@ def test_choose_best_title_mismatch():
     cand = Candidate(source="A", track_name="Completely Different", artist_name="Aimer", duration=240)
     dec = choose_best(track, [cand])
     assert dec.candidate is None
+
+
+def test_isrc_mismatch_rejected():
+    track = TrackInfo(
+        path=Path("x.flac"), title="Idol", artist="YOASOBI", duration=210, isrc="JPX123456789"
+    )
+    cand = Candidate(
+        source="lrc.red",
+        track_name="Idol",
+        artist_name="YOASOBI",
+        duration=210,
+        isrc="JPX999999999",
+        timing_type="word",
+    )
+    dec = choose_best(track, [cand])
+    assert dec.candidate is None
+
+
+def test_isrc_match_wins():
+    track = TrackInfo(
+        path=Path("x.flac"), title="Idol", artist="YOASOBI", duration=210, isrc="JPX123456789"
+    )
+    right = Candidate(
+        source="lrc.red",
+        track_name="Idol",
+        artist_name="YOASOBI",
+        duration=210,
+        isrc="JPX123456789",
+        timing_type="word",
+    )
+    other = Candidate(
+        source="lrc.red",
+        track_name="Idol",
+        artist_name="YOASOBI",
+        duration=190,
+        isrc="JPX000000000",
+        timing_type="word",
+    )
+    dec = choose_best(track, [other, right])
+    assert dec.candidate is right
+
